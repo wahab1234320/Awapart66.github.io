@@ -39,9 +39,21 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: ''
 
-      - name: Install SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager --list_installed
+
+      - name: Verify Android source
+        run: |
+          test -f app/build.gradle
+          test -f settings.gradle
+          test -s app/google-services.json
+          grep -F "versionName '5.3.9'" app/build.gradle
+          grep -E 'versionCode[[:space:]]+53900$' app/build.gradle
 
       - name: Build signed APK and AAB
         env:
@@ -50,20 +62,25 @@ jobs:
           AW66_KEY_ALIAS: ${{ secrets.AW66_KEY_ALIAS }}
           AW66_KEY_PASSWORD: ${{ secrets.AW66_KEY_PASSWORD }}
           EXPECTED_CERT: ${{ vars.AW66_EXPECTED_CERT_SHA256 }}
+
         run: |
           set -euo pipefail
 
-          test -n "$KEY_B64"
-          test -n "$AW66_STORE_PASSWORD"
-          test -n "$AW66_KEY_ALIAS"
-          test -n "$AW66_KEY_PASSWORD"
-          test -n "$EXPECTED_CERT"
+          test -n "$KEY_B64" || { echo "Missing AW66_KEYSTORE_B64"; exit 1; }
+          test -n "$AW66_STORE_PASSWORD" || { echo "Missing AW66_STORE_PASSWORD"; exit 1; }
+          test -n "$AW66_KEY_ALIAS" || { echo "Missing AW66_KEY_ALIAS"; exit 1; }
+          test -n "$AW66_KEY_PASSWORD" || { echo "Missing AW66_KEY_PASSWORD"; exit 1; }
+          test -n "$EXPECTED_CERT" || { echo "Missing AW66_EXPECTED_CERT_SHA256"; exit 1; }
 
           umask 077
+
           export AW66_KEYSTORE_PATH="$RUNNER_TEMP/awapart66.jks"
+
           trap 'rm -f "$AW66_KEYSTORE_PATH"' EXIT
 
           printf '%s' "$KEY_B64" | base64 -d > "$AW66_KEYSTORE_PATH"
+
+          test -s "$AW66_KEYSTORE_PATH"
 
           gradle --no-daemon clean :app:assembleRelease :app:bundleRelease
 
@@ -77,11 +94,13 @@ jobs:
           "$TOOLS/apksigner" verify --verbose "$APK"
 
           ACTUAL=$("$TOOLS/apksigner" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+
           EXPECTED=$(printf '%s' "$EXPECTED_CERT" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
 
-          test "$ACTUAL" = "$EXPECTED"
+          test "$ACTUAL" = "$EXPECTED" || { echo "Signing certificate mismatch"; exit 1; }
 
           jarsigner -verify "$AAB"
+
           unzip -Z1 "$AAB" | grep -E '^META-INF/[^/]+\.(RSA|DSA|EC)$'
 
           INFO=$("$TOOLS/aapt" dump badging "$APK")
@@ -96,7 +115,10 @@ jobs:
           cp "$AAB" final-release/AWAPART66-V53900.aab
 
           cd final-release
+
           sha256sum *.apk *.aab > SHA256SUMS
+
+          echo "AWAPART66 V5.3.9 RELEASE VERIFIED"
 
       - name: Upload FINAL RELEASE
         uses: actions/upload-artifact@v4
