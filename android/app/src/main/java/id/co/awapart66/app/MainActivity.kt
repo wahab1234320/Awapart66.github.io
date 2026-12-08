@@ -83,11 +83,13 @@ class MainActivity : ComponentActivity() {
 
         if (android.os.Build.VERSION.SDK_INT >= 26) {
             val channel = android.app.NotificationChannel(
-                "awapart_notifications",
+                "awapart_notifications_v542",
                 "AWAPART 66 Notifications",
                 android.app.NotificationManager.IMPORTANCE_HIGH
             )
             channel.enableVibration(true)
+            channel.vibrationPattern = longArrayOf(0, 250, 150, 350)
+            channel.setSound(Uri.parse("android.resource://$packageName/${R.raw.aw66_alert}"), android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build())
             notificationManager.createNotificationChannel(channel)
         }
 
@@ -221,6 +223,29 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) openHome()
     }
 
+    private val pushSync = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            val uri = Uri.parse(webView.url ?: "")
+            if (uri.scheme == "https" && uri.host == host && (uri.path == "/portal.html" || uri.path == "/customer.html")) {
+                com.google.firebase.messaging.FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                    if (isDestroyed || isFinishing) return@addOnSuccessListener
+                    val quoted = org.json.JSONObject.quote(token)
+                    webView.evaluateJavascript("""(async function(){if(location.origin!=='https://awapart66.com')return;let a;if(location.pathname==='/customer.html')a={role:'customer',token:localStorage.getItem('aw66.customer')};else if(location.pathname==='/portal.html')a=JSON.parse(localStorage.getItem('aw66.portal.'+(new URLSearchParams(location.search).get('access')||'default'))||'null');if(!a||!a.token||!['admin','owner','customer'].includes(a.role))return;await fetch('/api/'+a.role+'/push/register',{method:'POST',headers:{Authorization:'Bearer '+a.token,'Content-Type':'application/json'},body:JSON.stringify({token:$quoted})});})().catch(()=>{});""", null)
+                }
+            }
+            handler.postDelayed(this, 15000)
+        }
+    }
+    override fun onResume() {
+        super.onResume()
+        handler.removeCallbacks(pushSync)
+        handler.post(pushSync)
+    }
+    override fun onPause() {
+        handler.removeCallbacks(pushSync)
+        super.onPause()
+    }
     private fun jump(id: String) {
         val quoted = org.json.JSONObject.quote(id)
         webView.evaluateJavascript("document.getElementById($quoted)?.scrollIntoView({behavior:'smooth'})", null)

@@ -30,7 +30,7 @@ class AW66MessagingService : FirebaseMessagingService() {
 
     private fun showNotification(title: String, body: String) {
 
-        val channelId = "awapart_notifications"
+        val channelId = "awapart_notifications_v542"
 
         val manager = getSystemService(
             NOTIFICATION_SERVICE
@@ -44,6 +44,8 @@ class AW66MessagingService : FirebaseMessagingService() {
             )
 
             channel.enableVibration(true)
+            channel.vibrationPattern = longArrayOf(0, 250, 150, 350)
+            channel.setSound(android.net.Uri.parse("android.resource://$packageName/${R.raw.aw66_alert}"), android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build())
             manager.createNotificationChannel(channel)
         }
 
@@ -70,14 +72,15 @@ class AW66MessagingService : FirebaseMessagingService() {
             this,
             channelId
         )
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_aw66_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(
                 NotificationCompat.BigTextStyle().bigText(body)
             )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setSound(android.net.Uri.parse("android.resource://$packageName/${R.raw.aw66_alert}"))
+            .setVibrate(longArrayOf(0, 250, 150, 350))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
