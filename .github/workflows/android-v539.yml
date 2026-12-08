@@ -42,10 +42,8 @@ jobs:
         with:
           packages: ''
 
-      - name: Install Android SDK packages
-        run: |
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
-          sdkmanager --list_installed
+      - name: Install Android SDK
+        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Verify Android source
         run: |
@@ -55,7 +53,7 @@ jobs:
           grep -F "versionName '5.3.9'" app/build.gradle
           grep -E 'versionCode[[:space:]]+53900$' app/build.gradle
 
-      - name: Build signed APK and AAB
+      - name: Validate signing and build release
         env:
           KEY_B64: ${{ secrets.AW66_KEYSTORE_B64 }}
           AW66_STORE_PASSWORD: ${{ secrets.AW66_STORE_PASSWORD }}
@@ -73,14 +71,25 @@ jobs:
           test -n "$EXPECTED_CERT" || { echo "Missing AW66_EXPECTED_CERT_SHA256"; exit 1; }
 
           umask 077
-
           export AW66_KEYSTORE_PATH="$RUNNER_TEMP/awapart66.jks"
-
           trap 'rm -f "$AW66_KEYSTORE_PATH"' EXIT
 
           printf '%s' "$KEY_B64" | base64 -d > "$AW66_KEYSTORE_PATH"
 
           test -s "$AW66_KEYSTORE_PATH"
+
+          EXPECTED=$(printf '%s' "$EXPECTED_CERT" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+
+          LOCAL_CERT=$(keytool -exportcert -keystore "$AW66_KEYSTORE_PATH" -alias "$AW66_KEY_ALIAS" -storepass:env AW66_STORE_PASSWORD | sha256sum | cut -d' ' -f1)
+
+          echo "EXPECTED SHA256: $EXPECTED"
+          echo "KEYSTORE SHA256: $LOCAL_CERT"
+
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]] || { echo "Invalid SHA256 variable format"; exit 1; }
+
+          test "$LOCAL_CERT" = "$EXPECTED" || { echo "Keystore fingerprint mismatch"; exit 1; }
+
+          echo "KEYSTORE VERIFIED"
 
           gradle --no-daemon clean :app:assembleRelease :app:bundleRelease
 
@@ -93,15 +102,19 @@ jobs:
 
           "$TOOLS/apksigner" verify --verbose "$APK"
 
-          ACTUAL=$("$TOOLS/apksigner" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          ACTUAL=$("$TOOLS/apksigner" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
 
-          EXPECTED=$(printf '%s' "$EXPECTED_CERT" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          echo "APK SHA256 CERTIFICATE: $ACTUAL"
 
-          test "$ACTUAL" = "$EXPECTED" || { echo "Signing certificate mismatch"; exit 1; }
+          test "$ACTUAL" = "$EXPECTED" || { echo "APK signing certificate mismatch"; exit 1; }
 
           jarsigner -verify "$AAB"
 
           unzip -Z1 "$AAB" | grep -E '^META-INF/[^/]+\.(RSA|DSA|EC)$'
+
+          AAB_CERT=$(keytool -printcert -jarfile "$AAB" | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' | head -n 1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+
+          test "$AAB_CERT" = "$EXPECTED" || { echo "AAB signing certificate mismatch"; exit 1; }
 
           INFO=$("$TOOLS/aapt" dump badging "$APK")
 
