@@ -1,14 +1,19 @@
-
 name: AWAPART66 V54200 FINAL BUILD
 
 on:
   workflow_dispatch:
+  push:
+    branches: [v539-final-apk]
+    paths:
+      - '.github/workflows/android-v539.yml'
+      - 'android/**'
 
 permissions:
   contents: read
 
 jobs:
   build:
+    if: github.ref_name == 'v539-final-apk'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
@@ -20,10 +25,7 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Validate branch
-        run: test "$GITHUB_REF_NAME" = "v539-final-apk"
-
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -34,44 +36,68 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Validate version
-        run: |
-          set -e
-          grep -F "versionName '5.4.2'" app/build.gradle
-          grep -E 'versionCode[[:space:]]+54200$' app/build.gradle
-          test -s app/google-services.json
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
 
       - name: Install Android SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Prepare release signing
-        env:
-          AW66_KEYSTORE_B64: ${{ secrets.AW66_KEYSTORE_B64 }}
+      - name: Validate Android version
         run: |
           set -e
-          umask 077
-          test -n "$AW66_KEYSTORE_B64"
-          printf '%s' "$AW66_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/awapart66-release.jks"
-          test -s "$RUNNER_TEMP/awapart66-release.jks"
-          echo "AW66_KEYSTORE_PATH=$RUNNER_TEMP/awapart66-release.jks" >> "$GITHUB_ENV"
+          test -f app/build.gradle
+          test -f settings.gradle
+          test -s app/google-services.json
+          grep -F "versionName '5.4.2'" app/build.gradle
+          grep -E 'versionCode[[:space:]]+54200$' app/build.gradle
 
-      - name: Build signed APK and AAB
+      - name: Secure signing and release build
         env:
+          KEY_B64: ${{ secrets.AW66_KEYSTORE_B64 }}
           AW66_STORE_PASSWORD: ${{ secrets.AW66_STORE_PASSWORD }}
           AW66_KEY_ALIAS: ${{ secrets.AW66_KEY_ALIAS }}
           AW66_KEY_PASSWORD: ${{ secrets.AW66_KEY_PASSWORD }}
+          EXPECTED_CERT: ${{ vars.AW66_EXPECTED_CERT_SHA256 }}
+
         run: |
-          set -e
+          set -euo pipefail
+
+          test -n "$KEY_B64"
           test -n "$AW66_STORE_PASSWORD"
           test -n "$AW66_KEY_ALIAS"
           test -n "$AW66_KEY_PASSWORD"
-          gradle --no-daemon clean :app:assembleRelease :app:bundleRelease --stacktrace
+          test -n "$EXPECTED_CERT"
 
-      - name: Verify final release
-        env:
-          EXPECTED_CERT: ${{ vars.AW66_EXPECTED_CERT_SHA256 }}
-        run: |
-          set -euo pipefail
+          EXPECTED=$(printf '%s' "$EXPECTED_CERT" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]] || {
+            echo "Invalid certificate fingerprint"
+            exit 1
+          }
+
+          umask 077
+
+          export AW66_KEYSTORE_PATH="$RUNNER_TEMP/awapart66-release.jks"
+
+          trap 'rm -f "$AW66_KEYSTORE_PATH"' EXIT
+
+          printf '%s' "$KEY_B64" | base64 --decode > "$AW66_KEYSTORE_PATH"
+
+          test -s "$AW66_KEYSTORE_PATH"
+
+          LOCAL_CERT=$(keytool -exportcert \
+            -keystore "$AW66_KEYSTORE_PATH" \
+            -alias "$AW66_KEY_ALIAS" \
+            -storepass:env AW66_STORE_PASSWORD \
+            | sha256sum | cut -d' ' -f1)
+
+          test "$LOCAL_CERT" = "$EXPECTED"
+
+          echo "KEYSTORE VERIFIED"
+
+          gradle --no-daemon clean :app:assembleRelease :app:bundleRelease
 
           APK=app/build/outputs/apk/release/app-release.apk
           AAB=app/build/outputs/bundle/release/app-release.aab
@@ -83,16 +109,26 @@ jobs:
           unzip -tq "$APK"
           unzip -tq "$AAB"
 
-          "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
-          jarsigner -verify "$AAB"
-          unzip -Z1 "$AAB" | grep -E '^META-INF/[^/]+\.(RSA|DSA|EC)$'
-          ACTUAL=$("$TOOLS/apksigner" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
-          EXPECTED=$(printf '%s' "$EXPECTED_CERT" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
-          test -n "$EXPECTED"
+          "$TOOLS/apksigner" verify "$APK"
+
+          ACTUAL=$("$TOOLS/apksigner" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+
           test "$ACTUAL" = "$EXPECTED"
 
+          echo "APK SIGNATURE VERIFIED"
+
+          jarsigner -verify "$AAB"
+
+          unzip -Z1 "$AAB" | grep -E '^META-INF/[^/]+\.(RSA|DSA|EC)$'
+
+          AAB_CERT=$(keytool -printcert -jarfile "$AAB" | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' | head -n 1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+
+          test "$AAB_CERT" = "$EXPECTED"
+
+          echo "AAB SIGNATURE VERIFIED"
+
           INFO=$("$TOOLS/aapt" dump badging "$APK")
-          echo "$INFO" | grep "^package:"
+
           echo "$INFO" | grep -F "name='id.co.awapart66.app'"
           echo "$INFO" | grep -F "versionCode='54200'"
           echo "$INFO" | grep -F "versionName='5.4.2'"
@@ -103,10 +139,11 @@ jobs:
           cp "$AAB" final-release/AWAPART66-V54200.aab
 
           cd final-release
+
           sha256sum *.apk *.aab > SHA256SUMS
           sha256sum -c SHA256SUMS
 
-          echo "V54200 VERIFIED OK"
+          echo "AWAPART66 V5.4.2 RELEASE VERIFIED"
 
       - name: Upload final APK and AAB
         uses: actions/upload-artifact@v4
