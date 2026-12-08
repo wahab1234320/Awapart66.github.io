@@ -1,5 +1,4 @@
-
-name: AWAPART66 V53900 FINAL BUILD
+name: AWAPART66 V54000 FINAL BUILD
 
 on:
   workflow_dispatch:
@@ -50,8 +49,8 @@ jobs:
           test -f app/build.gradle
           test -f settings.gradle
           test -s app/google-services.json
-          grep -F "versionName '5.3.9'" app/build.gradle
-          grep -E 'versionCode[[:space:]]+53900$' app/build.gradle
+          grep -F "versionName '5.4.0'" app/build.gradle
+          grep -E 'versionCode[[:space:]]+54000$' app/build.gradle
 
       - name: Secure signing and release build
         env:
@@ -120,24 +119,24 @@ jobs:
           INFO=$("$TOOLS/aapt" dump badging "$APK")
 
           grep -F "name='id.co.awapart66.app'" <<< "$INFO"
-          grep -F "versionCode='53900'" <<< "$INFO"
-          grep -F "versionName='5.3.9'" <<< "$INFO"
+          grep -F "versionCode='54000'" <<< "$INFO"
+          grep -F "versionName='5.4.0'" <<< "$INFO"
 
           mkdir -p final-release
 
-          cp "$APK" final-release/AWAPART66-V53900.apk
-          cp "$AAB" final-release/AWAPART66-V53900.aab
+          cp "$APK" final-release/AWAPART66-V54000.apk
+          cp "$AAB" final-release/AWAPART66-V54000.aab
 
           cd final-release
 
           sha256sum *.apk *.aab > SHA256SUMS
 
-          echo "AWAPART66 V5.3.9 RELEASE VERIFIED"
+          echo "AWAPART66 V5.4.0 RELEASE VERIFIED"
 
       - name: Upload FINAL RELEASE
         uses: actions/upload-artifact@v4
         with:
-          name: AWAPART66-V53900-SIGNED-FINAL
+          name: AWAPART66-V54000-SIGNED-FINAL
           path: android/final-release/
           if-no-files-found: error
           retention-days: 30
