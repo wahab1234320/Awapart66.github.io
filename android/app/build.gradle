@@ -18,8 +18,8 @@ android {
         applicationId 'id.co.awapart66.app'
         minSdk 23
         targetSdk 35
-        versionCode 53900
-        versionName '5.3.9'
+        versionCode 54000
+        versionName '5.4.0''
     }
 
     compileOptions {
