@@ -1,11 +1,7 @@
-AWAPART66 V5.3.9 R1 — kandidat build, bukan APK siap pasang.
-Basis: paket V537. applicationId id.co.awapart66.app; host https://awapart66.com/.
-VersionCode 53900 (usulan; pastikan lebih tinggi dari semua versi yang pernah didistribusikan).
-1. Buat branch v539-final-apk dari branch Android terbaru. Backup branch lama.
-2. Bandingkan source android dengan paket ini; jangan timpa perubahan terbaru yang belum ada di V537. Upload folder android dan .github/workflows/android-v539.yml ke root branch.
-3. Pertahankan secrets lama AW66_KEYSTORE_B64, AW66_STORE_PASSWORD, AW66_KEY_ALIAS, AW66_KEY_PASSWORD. Jangan kirim kunci atau password ke chat.
-4. Settings > Secrets and variables > Actions > Variables: AW66_EXPECTED_CERT_SHA256 = SHA-256 sertifikat APK lama yang sudah dipercaya (bukan hash file APK). Admin dapat memperoleh dengan apksigner verify --print-certs APK lama. Jika tidak cocok, jangan distribusikan.
-5. Workflow harus tersedia di default branch agar workflow_dispatch dapat dipilih. Tambahkan file workflow yang sama ke default branch jika belum tersedia, tanpa mengganti source produksi.
-6. Actions > AWAPART66 V53900 FINAL BUILD > Run workflow > v539-final-apk.
-7. Unduh artifact AWAPART66-V53900-SIGNED-FINAL. Uji update tanpa uninstall, login, booking, notifikasi. Jangan publikasi dulu.
-Tidak ada deployment VPS atau perubahan metadata Smart Update. Build Gradle belum dijalankan di sini. Target SDK 35 diwarisi; periksa syarat Play Console saat rilis. Play App Signing dapat memakai sertifikat distribusi berbeda dari upload key.
+AWAPART66 V542 — KANDIDAT UJI, bukan rilis terverifikasi
+1. Ekstrak ZIP. Upload isi github/ ke branch v539-final-apk dengan struktur path yang sama (termasuk .github). Jangan hapus file lain. Gunakan signing secrets lama.
+2. Jalankan workflow dan tunggu APK/AAB signed. Instal APK pada HP uji tanpa uninstall.
+3. Upload folder vps ke /opt/awapart66-v542/ lalu sudo bash /opt/awapart66-v542/vps/deploy.sh (sesuaikan path jika hanya isi vps diunggah). Script berhenti jika hash server tidak cocok.
+4. Izinkan notifikasi Android, login akun uji, tunggu 15 detik. Uji booking, bukti, verifikasi, tolak, cancel; foreground/background, logout, hak akses. Jangan transfer uang sungguhan.
+5. Jika gagal, pulihkan server.js dari backup yang dicetak dan rebuild compose; kembalikan commit Android. Jangan publikasi Smart Update sebelum lulus.
+Batasan: volume mengikuti HP; ikon monokrom dari logo Android yang tersedia; tap membuka aplikasi, bukan detail booking. Build dan pengiriman FCM belum diuji. Perangkat lama perlu update. Logout server harus mencabut sesi. Tidak ada perubahan database manual.
