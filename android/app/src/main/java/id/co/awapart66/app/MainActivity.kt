@@ -35,6 +35,18 @@ class MainActivity : ComponentActivity() {
     private lateinit var progress: ProgressBar
     private val handler = Handler(Looper.getMainLooper())
     private var failed = false
+    private lateinit var splash: android.widget.FrameLayout
+    private var firstPaint = true
+    private fun revealPage() {
+        if (failed) return
+        progress.visibility = View.GONE
+        if (firstPaint) {
+            firstPaint = false
+            splash.animate().alpha(0f).setDuration(220).withEndAction {
+                splash.visibility = View.GONE
+            }.start()
+        }
+    }
     private val host = "awapart66.com"
     private lateinit var chooser: LinearLayout
     private lateinit var roleBar: LinearLayout
@@ -124,10 +136,13 @@ class MainActivity : ComponentActivity() {
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
                 if (Uri.parse(url).host != host || Uri.parse(url).scheme != "https" || failed) return
-                progress.visibility = View.GONE
+                revealPage()
                 if (Uri.parse(url).path == "/customer.html") {
                     view.evaluateJavascript("""(function(){let s=document.getElementById('aw-mobile-premium');if(!s){s=document.createElement('style');s.id='aw-mobile-premium';document.head.appendChild(s);}s.textContent='@media(max-width:720px){body{overflow-x:hidden}img{max-width:100%} .hero{min-height:0!important;padding:16px!important} .hero h1{font-size:clamp(22px,6vw,30px)!important} .unit-card,.room-card{min-width:0!important;border-radius:14px!important} .unit-card img,.room-card img{max-height:210px;object-fit:cover} .unit-card h2,.room-card h2{font-size:18px!important} input,select,textarea{max-width:100%;box-sizing:border-box}}';})();""", null)
                 }
+            }
+            override fun onPageCommitVisible(view: WebView, url: String) {
+                if (Uri.parse(url).scheme == "https" && Uri.parse(url).host == host) revealPage()
             }
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                 failed = false
@@ -218,7 +233,42 @@ class MainActivity : ComponentActivity() {
         nav = LinearLayout(this).apply { setBackgroundColor(navy) }
         nav.visibility = View.GONE
         layout.addView(nav)
-        setContentView(layout)
+        val root = android.widget.FrameLayout(this)
+        root.addView(layout, android.widget.FrameLayout.LayoutParams(-1, -1))
+        splash = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(navy)
+            isClickable = true
+            val stack = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                val logo = android.widget.ImageView(this@MainActivity).apply {
+                    setImageResource(R.drawable.logo)
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    contentDescription = "AWAPART 66"
+                }
+                addView(logo, LinearLayout.LayoutParams(dp(100), dp(100)))
+                addView(TextView(this@MainActivity).apply {
+                    text = "AWAPART 66"
+                    textSize = 24f
+                    setTextColor(gold)
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(16), 0, dp(8))
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = "Stay Easy, Live Better."
+                    setTextColor(Color.WHITE)
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                })
+                addView(ProgressBar(this@MainActivity).apply {
+                    indeterminateTintList = android.content.res.ColorStateList.valueOf(gold)
+                }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { topMargin = dp(24) })
+            }
+            addView(stack, android.widget.FrameLayout.LayoutParams(-1, -1))
+        }
+        root.addView(splash, android.widget.FrameLayout.LayoutParams(-1, -1))
+        setContentView(root)
+        handler.postDelayed({ if (!isDestroyed && firstPaint) { firstPaint = false; splash.visibility = View.GONE } }, 8000)
         ViewCompat.requestApplyInsets(layout)
         if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) openHome()
     }
@@ -252,6 +302,9 @@ class MainActivity : ComponentActivity() {
     }
     private fun showOffline() {
         failed = true
+        firstPaint = false
+        splash.animate().cancel()
+        splash.visibility = View.GONE
         nav.visibility = View.GONE
         header.visibility = View.GONE
         progress.visibility = View.GONE
