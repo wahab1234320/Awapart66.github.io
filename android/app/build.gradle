@@ -15,11 +15,11 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId 'id.co.awapart66.app'
+        applicationId 'com.awapart66.app'
         minSdk 24
         targetSdk 35
-        versionCode 54400
-        versionName '5.4.4'
+        versionCode 54500
+        versionName '5.4.5'
     }
 
     compileOptions {
