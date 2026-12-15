@@ -1,0 +1,31 @@
+name: AWAPART66 Deployment Center
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: awapart-production
+  cancel-in-progress: false
+jobs:
+  connection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      VPS_HOST: ${{ secrets.AW_VPS_HOST }}
+      VPS_USER: ${{ secrets.AW_VPS_USER }}
+      VPS_KEY: ${{ secrets.AW_VPS_SSH_KEY }}
+      VPS_KNOWN_HOSTS: ${{ secrets.AW_VPS_KNOWN_HOSTS }}
+    steps:
+      - name: Verify SSH connection without modifying production
+        shell: bash
+        run: |
+          set -eu
+          for name in VPS_HOST VPS_USER VPS_KEY VPS_KNOWN_HOSTS; do
+            if [[ -z "${!name}" ]]; then echo "Missing configuration: $name"; exit 1; fi
+          done
+          umask 077
+          mkdir -p "$HOME/.ssh"
+          printf '%s\n' "$VPS_KEY" > "$HOME/.ssh/aw_deploy"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          trap 'rm -f "$HOME/.ssh/aw_deploy"' EXIT
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes -i "$HOME/.ssh/aw_deploy" -l "$VPS_USER" -- "$VPS_HOST" 'test -d /opt/awapart66/backend && echo "AWAPART66 CONNECTION PASS"'
