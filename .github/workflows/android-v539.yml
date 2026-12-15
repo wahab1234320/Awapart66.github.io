@@ -1,5 +1,5 @@
 
-name: AWAPART66 V54500 FINAL BUILD
+name: AWAPART66 V54600 FINAL BUILD
 
 on:
   workflow_dispatch:
@@ -52,8 +52,8 @@ jobs:
           grep -E 'minSdk[[:space:]]+24[[:space:]]*$' app/build.gradle
           test -f settings.gradle
           test -s app/google-services.json
-          grep -F "versionName '5.4.5'" app/build.gradle
-          grep -E 'versionCode[[:space:]]+54500$' app/build.gradle
+          grep -F "versionName '5.4.6'" app/build.gradle
+          grep -E 'versionCode[[:space:]]+54600$' app/build.gradle
 
       - name: Secure signing and release build
         env:
@@ -132,27 +132,27 @@ jobs:
           INFO=$("$TOOLS/aapt" dump badging "$APK")
 
           echo "$INFO" | grep -F "name='com.awapart66.app'"
-          echo "$INFO" | grep -F "versionCode='54500'"
-          echo "$INFO" | grep -F "versionName='5.4.5'"
+          echo "$INFO" | grep -F "versionCode='54600'"
+          echo "$INFO" | grep -F "versionName='5.4.6'"
 
           echo "$INFO" | grep -Fx "sdkVersion:'24'"
 
           mkdir -p final-release
 
-          cp "$APK" final-release/AWAPART66-V54500.apk
-          cp "$AAB" final-release/AWAPART66-V54500.aab
+          cp "$APK" final-release/AWAPART66-V54600.apk
+          cp "$AAB" final-release/AWAPART66-V54600.aab
 
           cd final-release
 
           sha256sum *.apk *.aab > SHA256SUMS
           sha256sum -c SHA256SUMS
 
-          echo "AWAPART66 V5.4.5 RELEASE VERIFIED"
+          echo "AWAPART66 V5.4.6 RELEASE VERIFIED"
 
       - name: Upload final APK and AAB
         uses: actions/upload-artifact@v4
         with:
-          name: AWAPART66-V54500-SIGNED-FINAL
+          name: AWAPART66-V54600-SIGNED-FINAL
           path: android/final-release/
           if-no-files-found: error
           retention-days: 30
