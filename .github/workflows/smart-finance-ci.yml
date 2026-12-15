@@ -1,0 +1,20 @@
+name: Smart Finance CI
+on:
+  push:
+    branches: [smart-finance-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  finance-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate syntax
+        run: node --check finance-v2/payment.mjs
+      - name: Run finance unit tests
+        run: node --test finance-v2/payment.test.mjs
