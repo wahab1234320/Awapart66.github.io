@@ -1,0 +1,28 @@
+name: AWAPART66 Finance Candidate
+on:
+  push:
+    branches: [smart-finance-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test finance-v2/*.test.mjs
+      - name: Package candidate only
+        run: |
+          mkdir -p release
+          tar -czf release/finance-candidate.tar.gz finance-v2
+          printf '%s\n' 'CANDIDATE ONLY - NOT FOR PRODUCTION' > release/STATUS.txt
+          cd release
+          sha256sum finance-candidate.tar.gz STATUS.txt > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: awapart-finance-candidate
+          path: release/
