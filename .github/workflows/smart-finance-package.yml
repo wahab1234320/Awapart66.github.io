@@ -1,0 +1,30 @@
+name: Smart Finance Candidate Package
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run finance tests
+        run: node --test finance-v2/*.test.mjs
+      - name: Package candidate
+        run: |
+          mkdir -p dist
+          printf '%s\n' 'CANDIDATE ONLY: standalone finance logic; no production integration or deployment.' > dist/STATUS.txt
+          cp -r finance-v2 dist/
+          cd dist
+          zip -r AWAPART66-SMART-FINANCE-CANDIDATE.zip finance-v2 STATUS.txt
+          sha256sum AWAPART66-SMART-FINANCE-CANDIDATE.zip > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AWAPART66-SMART-FINANCE-CANDIDATE
+          path: |
+            dist/AWAPART66-SMART-FINANCE-CANDIDATE.zip
+            dist/SHA256SUMS
