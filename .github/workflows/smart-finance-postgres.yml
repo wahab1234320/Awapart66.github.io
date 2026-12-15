@@ -1,0 +1,52 @@
+name: Smart Finance PostgreSQL
+on:
+  push:
+    branches: [smart-finance-v2]
+  workflow_dispatch:
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: finance
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: finance_test
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U finance -d finance_test" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: finance
+      PGPASSWORD: test-only
+      PGDATABASE: finance_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply isolated migration
+        run: psql -v ON_ERROR_STOP=1 -f finance-v2/001-journal.sql
+      - name: Verify database constraints
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO aw_sf_journal(id,source_key,actor,reason,lines) VALUES ('T1','booking:1','test','receipt','[{"account":"CASH","debit":100,"credit":0},{"account":"REVENUE","debit":0,"credit":100}]');
+          DO $$
+          BEGIN
+            BEGIN
+              INSERT INTO aw_sf_journal(id,source_key,actor,reason,lines) SELECT 'T2',source_key,actor,reason,lines FROM aw_sf_journal WHERE id='T1';
+              RAISE EXCEPTION 'Duplicate accepted';
+            EXCEPTION WHEN unique_violation THEN NULL;
+            END;
+            BEGIN
+              UPDATE aw_sf_journal SET reason='changed' WHERE id='T1';
+              RAISE EXCEPTION 'Update accepted';
+            EXCEPTION WHEN raise_exception THEN
+              IF SQLERRM <> 'Journal is append only' THEN RAISE; END IF;
+            END;
+            BEGIN
+              INSERT INTO aw_sf_journal(id,source_key,actor,reason,lines) VALUES ('T3','booking:3','test','invalid','[{"account":"CASH","debit":100,"credit":0},{"account":"REVENUE","debit":0,"credit":90}]');
+              RAISE EXCEPTION 'Unbalanced accepted';
+            EXCEPTION WHEN raise_exception THEN
+              IF SQLERRM <> 'Unbalanced journal' THEN RAISE; END IF;
+            END;
+          END $$;
+          SQL
