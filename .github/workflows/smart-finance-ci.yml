@@ -17,4 +17,4 @@ jobs:
       - name: Validate syntax
         run: node --check finance-v2/payment.mjs
       - name: Run finance unit tests
-        run: node --test finance-v2/payment.test.mjs
+        run: node --test finance-v2/*.test.mjs
