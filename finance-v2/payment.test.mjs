@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {paymentAllocation as p} from './payment.mjs';
+test('cash',()=>assert.equal(p({total:175000,method:'CASH',cash:175000}).cash,175000));
+test('transfer',()=>assert.equal(p({total:175000,method:'TRANSFER',transfer:175000}).transfer,175000));
+test('split',()=>assert.equal(p({total:175000,method:'SPLIT',cash:75000,transfer:100000}).total,175000));
+test('mismatch',()=>assert.throws(()=>p({total:175000,method:'SPLIT',cash:75000,transfer:90000})));
+test('negative',()=>assert.throws(()=>p({total:175000,method:'SPLIT',cash:-1,transfer:175001})));
+test('fraction',()=>assert.throws(()=>p({total:1.5,method:'CASH',cash:1.5})));
+test('zero split leg',()=>assert.throws(()=>p({total:175000,method:'SPLIT',cash:175000})));
