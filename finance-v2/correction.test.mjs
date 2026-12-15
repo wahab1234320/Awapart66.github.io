@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {planCorrection as p} from './correction.mjs';
+const record={id:1,revision:1,status:'ACTIVE',settled:false,ownerId:2,payment:{total:175000,method:'SPLIT',cash:75000,transfer:100000}};
+const base={record,expectedRevision:1,reason:'Salah input'};
+test('void reverses both legs',()=>assert.deepEqual(p({...base,action:'VOID'}).delta,{cash:-75000,transfer:-100000}));
+test('edit changes allocation',()=>assert.deepEqual(p({...base,action:'EDIT',replacement:{total:175000,method:'CASH',cash:175000}}).delta,{cash:100000,transfer:-100000}));
+test('restore',()=>assert.deepEqual(p({...base,record:{...record,status:'VOID'},action:'RESTORE'}).delta,{cash:75000,transfer:100000}));
+test('duplicate void rejected',()=>assert.throws(()=>p({...base,record:{...record,status:'VOID'},action:'VOID'})));
+test('stale revision rejected',()=>assert.throws(()=>p({...base,expectedRevision:0,action:'VOID'})));
+test('settled rejected',()=>assert.throws(()=>p({...base,record:{...record,settled:true},action:'VOID'})));
+test('owner journal required',()=>assert.equal(p({...base,action:'VOID'}).requiresOwnerJournal,true));
