@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { generateDraft } from './ai-engine.mjs';
 import { startScheduler } from './scheduler.mjs';
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -7,6 +8,7 @@ import { initial, apply, view } from './control.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
 export function createServer({file=resolve(root,'.local/state.json')}={}){
  let state;
+ let draftBusy=false;
  try{state=JSON.parse(readFileSync(file,'utf8'));if(state.version!==1)throw new Error('Unknown storage version');}catch(e){if(e.code!=='ENOENT')throw e;state=initial();}
  function persist(next){mkdirSync(dirname(file),{recursive:true});writeFileSync(file+'.tmp',JSON.stringify(next,null,2),{mode:0o600});renameSync(file+'.tmp',file);state=next;}
  const server=http.createServer(async(req,res)=>{
@@ -18,7 +20,23 @@ export function createServer({file=resolve(root,'.local/state.json')}={}){
  if(req.method==='POST'&&req.url==='/api/command'){
  if(req.headers.origin!=='http://'+req.headers.host||!/^application\/json(?:;|$)/.test(req.headers['content-type']||''))return reply(403,{error:'Origin tidak diizinkan.'});
  let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>16000)return reply(413,{error:'Permintaan terlalu besar.'});}
- const {cmd,payload}=JSON.parse(raw);const next=structuredClone(state);apply(next,cmd,payload);persist(next);return reply(200,view(state));
+ const {cmd,payload}=JSON.parse(raw);
+ if(cmd==='draftPreview'){
+ if(draftBusy)throw Error('Tugas sedang diproses.');
+ if(state.paused)throw Error('Simulasi dijeda.');
+ const task=state.tasks.find(t=>t.id===payload?.id);
+ if(!task||task.status!=='simulated'||!state.divisions[task.division]?.enabled)throw Error('Selesaikan simulasi tugas terlebih dahulu.');
+ if(task.preview)throw Error('Draf sudah tersedia.');
+ draftBusy=true;
+ try{
+ const draft=await generateDraft(task,'Data sintetis untuk pengujian.',{provider:async()=> 'CONTOH SIMULASI — bukan hasil AI nyata. Tinjau data operasional, catat temuan dan ajukan tindak lanjut kepada penanggung jawab.'});
+ const next=structuredClone(state);
+ if(next.paused||!next.divisions[task.division]?.enabled)throw Error('Simulasi dijeda.');
+ next.tasks.find(t=>t.id===task.id).preview=draft.text;
+ persist(next);return reply(200,view(state));
+ }finally{draftBusy=false;}
+ }
+ const next=structuredClone(state);apply(next,cmd,payload);persist(next);return reply(200,view(state));
  }
  return reply(404,{error:'Tidak ditemukan.'});
  }catch(e){return reply(400,{error:e.message});}
