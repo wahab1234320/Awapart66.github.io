@@ -2,7 +2,8 @@ import http from 'node:http';
 import {startAutoDraft} from './auto-draft.mjs';
 import { createSmartEngine } from './smart-engine.mjs';
 import { startScheduler } from './scheduler.mjs';
-import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
+import {saveState,backupState,validateState} from './state-backup.mjs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initial, apply, view } from './control.mjs';
@@ -11,8 +12,8 @@ export function createServer({file=resolve(root,'.local/state.json')}={}){
  let state;
  let draftBusy=false;
  const engine=createSmartEngine({maxCalls:100,provider:async()=> 'CONTOH SIMULASI — bukan hasil AI nyata. Tinjau data operasional dan ajukan tindak lanjut.'});
- try{state=JSON.parse(readFileSync(file,'utf8'));if(state.version!==1)throw new Error('Unknown storage version');}catch(e){if(e.code!=='ENOENT')throw e;state=initial();}
- function persist(next){mkdirSync(dirname(file),{recursive:true});writeFileSync(file+'.tmp',JSON.stringify(next,null,2),{mode:0o600});renameSync(file+'.tmp',file);state=next;}
+ try{state=validateState(JSON.parse(readFileSync(file,'utf8')));if(state.version!==1)throw new Error('Unknown storage version');}catch(e){if(e.code!=='ENOENT')throw e;state=initial();}
+ function persist(next){validateState(next);if(existsSync(file))backupState(file,file+'.previous');saveState(file,next);state=next;}
  const server=http.createServer(async(req,res)=>{
  const reply=(code,data,type='application/json')=>{res.writeHead(code,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"});res.end(type==='application/json'?JSON.stringify(data):data);};
  try{
