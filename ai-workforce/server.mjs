@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { generateDraft } from './ai-engine.mjs';
+import { createSmartEngine } from './smart-engine.mjs';
 import { startScheduler } from './scheduler.mjs';
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -9,6 +9,7 @@ const root=dirname(fileURLToPath(import.meta.url));
 export function createServer({file=resolve(root,'.local/state.json')}={}){
  let state;
  let draftBusy=false;
+ const engine=createSmartEngine({maxCalls:100,provider:async()=> 'CONTOH SIMULASI — bukan hasil AI nyata. Tinjau data operasional dan ajukan tindak lanjut.'});
  try{state=JSON.parse(readFileSync(file,'utf8'));if(state.version!==1)throw new Error('Unknown storage version');}catch(e){if(e.code!=='ENOENT')throw e;state=initial();}
  function persist(next){mkdirSync(dirname(file),{recursive:true});writeFileSync(file+'.tmp',JSON.stringify(next,null,2),{mode:0o600});renameSync(file+'.tmp',file);state=next;}
  const server=http.createServer(async(req,res)=>{
@@ -29,10 +30,11 @@ export function createServer({file=resolve(root,'.local/state.json')}={}){
  if(task.preview)throw Error('Draf sudah tersedia.');
  draftBusy=true;
  try{
- const draft=await generateDraft(task,'Data sintetis untuk pengujian.',{provider:async()=> 'CONTOH SIMULASI — bukan hasil AI nyata. Tinjau data operasional, catat temuan dan ajukan tindak lanjut kepada penanggung jawab.'});
+ const draft=await engine.run(task,'Data sintetis untuk pengujian.',{approved:true});
  const next=structuredClone(state);
  if(next.paused||!next.divisions[task.division]?.enabled)throw Error('Simulasi dijeda.');
  next.tasks.find(t=>t.id===task.id).preview=draft.text;
+ next.history.unshift({id:task.id+'-preview',at:new Date().toISOString(),event:'Draf simulasi selesai',detail:task.title});
  persist(next);return reply(200,view(state));
  }finally{draftBusy=false;}
  }
