@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {initial,apply,view} from './control.mjs';
+import {createServer} from './server.mjs';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const now=new Date('2026-12-17T02:00:00Z');
+const task={division:'manager',action:'summary',title:'Rekap',cost:100};
+const ready=()=>{const s=initial();apply(s,'pause',{paused:false},now);apply(s,'budget',{limit:100},now);apply(s,'division',{division:'manager',enabled:true,limit:100},now);return s;};
+test('seven divisions disabled and global pause',()=>{const s=initial();assert.equal(Object.keys(s.divisions).length,7);assert.ok(Object.values(s.divisions).every(x=>!x.enabled));assert.throws(()=>apply(s,'tick',{},now));});
+test('queue, costs and budget enforcement',()=>{const s=ready();apply(s,'task',task,now);apply(s,'task',{...task,title:'Other'},now);apply(s,'tick',{},now);assert.equal(view(s,now).spent,100);assert.equal(s.tasks.filter(t=>t.status==='queued').length,1);});
+test('division cap blocks and invalid amount rejected',()=>{const s=ready();apply(s,'division',{division:'manager',enabled:true,limit:50},now);apply(s,'task',task,now);apply(s,'tick',{},now);assert.equal(s.tasks[0].status,'queued');assert.throws(()=>apply(s,'task',{...task,cost:-1},now));});
+test('sensitive approvals stay manual and unknown actions denied',()=>{const s=ready();apply(s,'task',{division:'finance',action:'delete_data',title:'Review correction',cost:0},now);let t=s.tasks[0];assert.equal(t.status,'approval');assert.throws(()=>apply(s,'approve',{id:t.id,reason:''},now));apply(s,'approve',{id:t.id,reason:'Reviewed'},now);apply(s,'tick',{},now);assert.equal(t.status,'approved_manual');assert.throws(()=>apply(s,'task',{...task,action:'deploy'},now));});
+test('WIB schedule due once per day and duplicate rejected',()=>{const s=ready();const p={...task,cost:0,time:'08:00'};apply(s,'schedule',p,now);assert.throws(()=>apply(s,'schedule',p,now));apply(s,'tick',{},now);apply(s,'tick',{},now);assert.equal(s.tasks.length,1);apply(s,'tick',{},new Date('2026-12-18T02:00:00Z'));assert.equal(s.tasks.length,2);});
+test('cancel and reject retain audit history',()=>{const s=ready();apply(s,'task',task,now);apply(s,'cancel',{id:s.tasks[0].id},now);assert.equal(s.tasks[0].status,'cancelled');apply(s,'task',{division:'it',action:'deploy',title:'Deploy proposal',cost:0},now);apply(s,'reject',{id:s.tasks[0].id,reason:'Not approved'},now);assert.equal(s.tasks[0].status,'rejected');assert.ok(s.history.some(x=>x.event==='Ditolak'));});
+test('HTTP UI, origin guard and persistence across restart',async()=>{const dir=mkdtempSync(join(tmpdir(),'awa-'));const file=join(dir,'state.json');let server;const start=async()=>{server=createServer({file});await new Promise(r=>server.listen(0,'127.0.0.1',r));return 'http://127.0.0.1:'+server.address().port};const close=()=>new Promise(r=>server.close(r));try{let url=await start();assert.match(await (await fetch(url)).text(),/Pusat kendali AI/);const body=JSON.stringify({cmd:'budget',payload:{limit:500}});assert.equal((await fetch(url+'/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body})).status,403);assert.equal((await fetch(url+'/api/command',{method:'POST',headers:{'Content-Type':'application/json',Origin:url},body})).status,200);await close();url=await start();assert.equal((await (await fetch(url+'/api/state')).json()).budget,500);}finally{await close();rmSync(dir,{recursive:true,force:true});}});
