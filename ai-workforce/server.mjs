@@ -8,7 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initial, apply, view } from './control.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
-export function createServer({file=resolve(root,'.local/state.json')}={}){
+export function createServer({file=resolve(root,'.local/state.json'),auth=null}={}){
  let state;
  let draftBusy=false;
  const engine=createSmartEngine({maxCalls:100,provider:async()=>{
@@ -26,11 +26,20 @@ export function createServer({file=resolve(root,'.local/state.json')}={}){
  try{
  if(!/^localhost(?::\d+)?$|^127\.0\.0\.1(?::\d+)?$/.test(req.headers.host||''))return reply(403,{error:'Hanya localhost.'});
  if(req.method==='GET'&&req.url.split('?')[0]==='/')return reply(200,readFileSync(resolve(root,'dashboard.html')),'text/html; charset=utf-8');
- if(req.method==='GET'&&req.url==='/api/state')return reply(200,view(state));
+ const token=(req.headers.authorization||'').match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+ if(req.method==='GET'&&req.url==='/api/state'){
+ if(auth&&!auth.permits(token,'read'))return reply(401,{error:'Login diperlukan.'});
+ return reply(200,view(state));}
  if(req.method==='POST'&&req.url==='/api/command'){
  if(req.headers.origin!=='http://'+req.headers.host||!/^application\/json(?:;|$)/.test(req.headers['content-type']||''))return reply(403,{error:'Origin tidak diizinkan.'});
  let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>16000)return reply(413,{error:'Permintaan terlalu besar.'});}
  const {cmd,payload}=JSON.parse(raw);
+ if(auth&&cmd==='login'){
+ const session=auth.login(payload?.username,payload?.secret);
+ return session?reply(200,{token:session}):reply(401,{error:'Login gagal.'});
+ }
+ if(auth&&cmd==='logout'){auth.logout(token);return reply(200,{ok:true});}
+ if(auth&&!auth.permits(token,cmd))return reply(403,{error:'Akses ditolak.'});
  if(cmd==='draftPreview'){
  if(draftBusy)throw Error('Tugas sedang diproses.');
  if(state.paused)throw Error('Simulasi dijeda.');
