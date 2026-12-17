@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {authFromEnv} from './auth-config.mjs';
 import {startAutoDraft} from './auto-draft.mjs';
 import { createSmartEngine } from './smart-engine.mjs';
 import { startScheduler } from './scheduler.mjs';
@@ -70,5 +71,5 @@ export function createServer({file=resolve(root,'.local/state.json'),auth=null}=
  return server;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- const port=Number(process.env.PORT||8787);createServer().listen(port,'127.0.0.1',()=>console.log('AWAPART66 sandbox: http://127.0.0.1:'+port));
+ const port=Number(process.env.PORT||8787);createServer({auth:authFromEnv(process.env)}).listen(port,'127.0.0.1',()=>console.log('AWAPART66 sandbox: http://127.0.0.1:'+port));
 }
