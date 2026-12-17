@@ -1,0 +1,21 @@
+name: AWAPART66 AI Workforce CI
+on:
+  push:
+    branches: [ai-workforce-v1]
+    paths:
+      - 'ai-workforce/**'
+      - '.github/workflows/ai-workforce-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run isolated tests
+        run: node --test ai-workforce/*.test.mjs
