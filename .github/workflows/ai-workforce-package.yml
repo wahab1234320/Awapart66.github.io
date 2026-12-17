@@ -1,4 +1,4 @@
-name: AWAPART66 V2.5 Candidate Package
+name: AWAPART66 V2.5.1 Security Review
 on:
   push:
     branches: [ai-workforce-v1]
@@ -7,20 +7,21 @@ on:
 permissions:
   contents: read
 jobs:
-  package:
+  review:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test ai-workforce/*.test.mjs
-      - run: |
-          mkdir -p package/ai-workforce
-          cp ai-workforce/*.mjs ai-workforce/dashboard.html package/ai-workforce/
-          printf '%s\n' 'OFFLINE CANDIDATE ONLY. No paid provider. Preserve existing .local directory. Stop old server before replacing code.' > package/README.txt
-          printf '%s\r\n' '@echo off' 'cd /d "%~dp0"' 'set AW_SIM_SCHEDULER=1' 'set AW_AUTO_DRAFT=1' 'node ai-workforce/server.mjs' 'pause' > package/START-SIMULATION.cmd
-      - uses: actions/upload-artifact@v4
-        with:
-          name: AWAPART66-AI-V25-OFFLINE-CANDIDATE
-          path: package/
+      - name: Check JavaScript syntax
+        run: |
+          for f in ai-workforce/*.mjs; do node --check "$f" || exit 1; done
+      - name: Run isolated tests
+        run: node --test ai-workforce/*.test.mjs
+      - name: Record source checksums
+        run: sha256sum ai-workforce/*.mjs ai-workforce/dashboard.html
+      - name: Release gate
+        run: echo 'Artifact publishing suspended pending independent security review. No deployment.'
