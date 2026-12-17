@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {startAutoDraft} from './auto-draft.mjs';
 import { createSmartEngine } from './smart-engine.mjs';
 import { startScheduler } from './scheduler.mjs';
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
@@ -46,6 +47,8 @@ export function createServer({file=resolve(root,'.local/state.json')}={}){
  if(process.env.AW_SIM_SCHEDULER==='1'){
  const scheduler=startScheduler({getState:()=>state,persist});
  server.once('close',scheduler.stop);
+ const auto=startAutoDraft({getState:()=>state,persist,engine,enabled:process.env.AW_AUTO_DRAFT==='1'});
+ server.once('close',auto.stop);
  }
  return server;
 }
