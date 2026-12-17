@@ -11,7 +11,14 @@ const root=dirname(fileURLToPath(import.meta.url));
 export function createServer({file=resolve(root,'.local/state.json')}={}){
  let state;
  let draftBusy=false;
- const engine=createSmartEngine({maxCalls:100,provider:async()=> 'CONTOH SIMULASI — bukan hasil AI nyata. Tinjau data operasional dan ajukan tindak lanjut.'});
+ const engine=createSmartEngine({maxCalls:100,provider:async()=>{
+ const next=structuredClone(state);
+ const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const used=next.draftUsage?.day===day?next.draftUsage.calls:0;
+ if(!Number.isSafeInteger(used)||used<0||used>=100)throw Error('Batas draf simulasi harian tercapai.');
+ next.draftUsage={day,calls:used+1};persist(next);
+ return 'CONTOH SIMULASI — bukan hasil AI nyata. Tinjau data operasional dan ajukan tindak lanjut.';
+ }});
  try{state=validateState(JSON.parse(readFileSync(file,'utf8')));if(state.version!==1)throw new Error('Unknown storage version');}catch(e){if(e.code!=='ENOENT')throw e;state=initial();}
  function persist(next){validateState(next);if(existsSync(file))backupState(file,file+'.previous');saveState(file,next);state=next;}
  const server=http.createServer(async(req,res)=>{
