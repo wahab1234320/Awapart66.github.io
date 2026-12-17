@@ -1,0 +1,26 @@
+name: AWAPART66 V2.5 Candidate Package
+on:
+  push:
+    branches: [ai-workforce-v1]
+    paths: ['ai-workforce/**', '.github/workflows/ai-workforce-package.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test ai-workforce/*.test.mjs
+      - run: |
+          mkdir -p package/ai-workforce
+          cp ai-workforce/*.mjs ai-workforce/dashboard.html package/ai-workforce/
+          printf '%s\n' 'OFFLINE CANDIDATE ONLY. No paid provider. Preserve existing .local directory. Stop old server before replacing code.' > package/README.txt
+          printf '%s\r\n' '@echo off' 'cd /d "%~dp0"' 'set AW_SIM_SCHEDULER=1' 'set AW_AUTO_DRAFT=1' 'node ai-workforce/server.mjs' 'pause' > package/START-SIMULATION.cmd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AWAPART66-AI-V25-OFFLINE-CANDIDATE
+          path: package/
