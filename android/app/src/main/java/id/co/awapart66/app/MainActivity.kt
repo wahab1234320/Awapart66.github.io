@@ -233,6 +233,29 @@ class MainActivity : ComponentActivity() {
         nav = LinearLayout(this).apply { setBackgroundColor(navy) }
         nav.visibility = View.GONE
         layout.addView(nav)
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            val aiPreview = android.widget.Button(this).apply {
+                text = "SMART AI • Preview"
+                setTextColor(navy)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(gold)
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("SMART AI CENTER")
+                        .setMessage("Preview offline — tanpa akses akun atau data bisnis. Pilih contoh divisi.")
+                        .setItems(arrayOf("General Manager", "Customer Service", "Marketing", "Finance", "Operations & HR", "IT Developer", "Security & Audit")) { _, index ->
+                            val names = arrayOf("General Manager", "Customer Service", "Marketing", "Finance", "Operations & HR", "IT Developer", "Security & Audit")
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle(names[index])
+                                .setMessage("Mode simulasi. Mesin AI dan autentikasi produksi belum terhubung.")
+                                .setPositiveButton("Tutup", null)
+                                .show()
+                        }
+                        .setNegativeButton("Kembali", null)
+                        .show()
+                }
+            }
+            layout.addView(aiPreview, LinearLayout.LayoutParams(-1, dp(48)))
+        }
         val root = android.widget.FrameLayout(this)
         root.addView(layout, android.widget.FrameLayout.LayoutParams(-1, -1))
         splash = android.widget.FrameLayout(this).apply {
