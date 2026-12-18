@@ -1,0 +1,43 @@
+name: AWAPART66 V550 Android Build Validation
+on:
+  workflow_dispatch:
+  push:
+    branches: [v550-smart-ai-candidate]
+    paths:
+      - 'android/**'
+      - '.github/workflows/smart-ai-android-validation.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.ref_name == 'v550-smart-ai-candidate'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+      - run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+      - name: Compile and test debug candidate
+        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
+      - name: Verify debug APK
+        run: |
+          set -e
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          unzip -tq "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
+          echo "DEBUG BUILD VALIDATED - NOT A PRODUCTION RELEASE"
